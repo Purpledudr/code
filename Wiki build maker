@@ -1,0 +1,499 @@
+/* ================================
+   BUILD MAKER SCRIPT - FULL VERSION
+   (Added full data for Bleed, Burn, Bulk Rounds + Calculate & Final Stats)
+   ================================ */
+
+mw.loader.using(['mediawiki.util', 'jquery']).then(function () {
+  $(function () {
+
+    /******************************
+     * 1️⃣ BASE DATA
+     ******************************/
+    const basePlayerStats = {
+      movementSpeed: 100,
+      expPickup: 20,
+      circleVision: 50,
+      coneVision: 70
+    };
+
+    const weapons = [
+      { name: "Pistol", stats: { damage: 10, fireRate: 1.2, range: 8 }, perks: ["Quick Reload","Sharpshooter","Lucky Shot","Rapid Fire","Hollow Point","Headcracker","Silent Step","Critical Edge","Fast Draw"] },
+      { name: "Shotgun", stats: { damage: 25, fireRate: 1.0, range: 5 }, perks: ["Wide Spread","Slug Round","Close Combat","Knockback","Armor Break","Recoil Control","Power Shot","Blast Radius","Rapid Pump"] },
+      { name: "Sniper", stats: { damage: 40, fireRate: 1.5, range: 20 }, perks: ["Long Shot","Steady Aim","Armor Piercing","Quick Scope","Headshot Bonus","Camouflage","Scope Stabilizer","Silent Kill","High Caliber"] },
+      { name: "Boomerang Scythe", stats: { damage: 14, fireRate: 0.8, range: 7 }, perks: ["Spin Attack","Sharp Edge","Ricochet","Quick Throw","Momentum","Retrieval","Silent Swing","Blade Catch","Fast Recovery"] },
+      { name: "Lever-Action Rifle", stats: { damage: 28, fireRate: 1.3, range: 12 }, perks: ["Rapid Chamber","Long Shot","Armor Piercing","Quick Reload","Stable Aim","Power Round","Scoped","Lightweight","Silent Action"] },
+      { name: "Burst Rifle", stats: { damage: 12, fireRate: 0.5, range: 9 }, perks: ["3-Round Burst","Rapid Fire","Accuracy Boost","Armor Piercing","Lightweight","Recoil Control","Quick Draw","Suppressor","Power Rounds"] },
+      { name: "Minigun", stats: { damage: 4, fireRate: 8.0, range: 10 }, perks: ["Overheat Boost","Steady Aim","Armor Break","Spin Master","Ammo Saver","Bullet Storm","Chain Reaction","Barrel Cooling","Max Output"] },
+      { name: "Handcannon", stats: { damage: 35, fireRate: 1.5, range: 8 }, perks: ["High Caliber","Recoil Control","Armor Piercing","Fast Reload","Double Tap","Suppressor","Critical Shot","Quick Draw","Power Round"] },
+      { name: "Saw Launcher", stats: { damage: 45, fireRate: 1.8, range: 6 }, perks: ["Heavy Payload","Armor Shred","Wide Arc","Rapid Reload","Spin Cutter","Chain Reaction","Silent Launch","Momentum","Overdrive"] },
+      { name: "Railgun", stats: { damage: 55, fireRate: 1.7, range: 25 }, perks: ["Piercing Shot","Long Range","High Voltage","Rapid Charge","Scoped","Armor Break","Lightweight","Energy Efficient","Critical Strike"] },
+      { name: "Akimbo SMGs", stats: { damage: 8, fireRate: 0.3, range: 9 }, perks: ["Dual Wield","Rapid Fire","Close Combat","Suppressor","Quick Draw","Recoil Control","Chain Reaction","Lightweight","Spray Master"] },
+      { name: "Pulse Rifle", stats: { damage: 18, fireRate: 0.6, range: 15 }, perks: ["Rapid Shot","Energy Piercing","Scope","Stability","Overcharge","Ammo Saver","Critical Pulse","Suppressor","Precision Beam"] },
+      { name: "Knife", stats: { damage: 15, fireRate: 0.7, range: 1 }, perks: ["Quick Slash","Backstab","Silent Kill","Momentum","Lightweight","Critical Edge","Sweep Attack","Deflect","Swift Recovery"] },
+      { name: "Twin Katanas", stats: { damage: 20, fireRate: 0.8, range: 2 }, perks: ["Dual Strike","Swift Slice","Momentum","Backslash","Critical Edge","Sweep","Silent Attack","Blade Master","Quick Draw"] },
+      { name: "Greatsword", stats: { damage: 25, fireRate: 0.8, range: 2 }, perks: ["Heavy Swing","Precision Cut","Momentum","Sweeping Edge","Armor Slice","Power Slash","Cleave","Bloodlust","Unstoppable Force"] },
+      { name: "Battle Axe", stats: { damage: 35, fireRate: 1.0, range: 2.5 }, perks: ["Heavy Swing","Armor Break","Cleave","Momentum","Power Slash","Sweep Attack","Berserk","Crushing Force","Rapid Recovery"] },
+      { name: "Gauss Katana", stats: { damage: 28, fireRate: 0.9, range: 2 }, perks: ["Electro Slash","Momentum","Blade Boost","Critical Edge","Cleave","Energy Drain","Swift Strike","Power Flow","Rapid Recovery"] },
+      { name: "Laser Catalyst", stats: { damage: 22, fireRate: 1.1, range: 10 }, perks: ["Energy Beam","Critical Shot","Overcharge","Precision","Rapid Fire","Scope","Stable Beam","Piercing","Power Flow"] }
+    ];
+
+    const mutations = [
+      "Vitality","Loose cannon","Behemoth","Robust","Tank","Agility","Elemental","Shroud","Refire","Crack Shots",
+      "Colossal","Vision Battery","Sprout","Cryogenic","Deadzone","Hell Shot","Iron Lung","Cryo Shot","Wither",
+      "Splinter","Last Stand","Flashpoint","Sloth","Triple Take","Morphic"
+    ];
+
+    // Build the full upgradeTrees array — include detailed objects for Bleed, Bulk Rounds, Burn,
+    // and create simple placeholders for the rest so UI still lists all 30 trees.
+    const upgradeTrees = [
+      // 1 Bleed (detailed)
+      {
+        name: "Bleed",
+        base: { name: "BleedBase", desc: "25% chance when damaging enemies to inflict Bleed, dealing 10 damage." },
+        branches: [
+          { name: "A", upgrades: [
+              { name: "Serration", desc: "Bleed Damage +40%<br>Bleed Chance +10%<br>Bullet Damage -5%" },
+              { name: "Deep Cut", desc: "Inflicting Bleed causes them to take 20% more Bleed Damage (Stacks up to +100%).<br>Bleed Damage/Chance +15%<br>Bullet Damage -15%" },
+              { name: "Razor Sharp", desc: "Inflicting Bleed removes 25% of their health once (Doesn't apply to bosses or minibosses).<br>Bleed Damage +50%<br>Bleed Chance +20%" }
+            ]
+          },
+          { name: "B", upgrades: [
+              { name: "Outflow", desc: "Shooting an enemy 3 times inflicts Outflow, dealing 150% Bleed Damage." },
+              { name: "Eviscerate", desc: "Enemies killed by Outflow will spill blood on the floor, dealing Bleed Damage to enemies that walk over it.<br>Outflow Damage +40%" },
+              { name: "Blood Lust", desc: "When Outflow is inflicted on an enemy, they are damaged again by the combined damage of the 3 bullets that triggered Outflow.<br>Outflow Damage +60%" }
+            ]
+          }
+        ]
+      },
+
+      // 2 Bulk Rounds (detailed)
+      {
+        name: "Bulk Rounds",
+        base: { name: "Bulk RoundsBase", desc: "Bullet Damage +20%<br>Bullet Size +5%" },
+        branches: [
+          { name: "A", upgrades: [
+              { name: "Hollow Point", desc: "Bullet Damage/Size +30%<br>Bullet Speed +10%" },
+              { name: "Maximum Caliber", desc: "Bullet Damage +40%<br>Bullet Speed +20%<br>Fire Rate -10%" },
+              { name: "Stopping Power", desc: "Bullet Damage/Speed +60%<br>Bullet Size +40%<br>Fire Rate -15%" }
+            ]
+          },
+          { name: "B", upgrades: [
+              { name: "Piercing Rounds", desc: "Projectiles will Pierce through 1 enemy.<br>Bullet Size/Speed +10%" },
+              { name: "Puncture Rounds", desc: "Projectiles will Pierce through 3 enemies, dealing 50% more damage for each enemy pierced.<br>Bullet Size/Speed +20%<br>Fire Rate -5%" },
+              { name: "Full Metal Jacket", desc: "Projectiles will Pierce through Infinite enemies, dealing 100% more damage for each enemy pierced (Stacks up to +400%).<br>Bullet Size/Speed +30%<br>Fire Rate -5%" }
+            ]
+          }
+        ]
+      },
+
+      // 3 Burn (detailed)
+      {
+        name: "Burn",
+        base: { name: "BurnBase", desc: "Damaging enemies has a 50% chance to inflict Fire, dealing 10 damage every 3 seconds. Enemies on Fire move 20% slower." },
+        branches: [
+          { name: "A", upgrades: [
+              { name: "Scorch", desc: "Setting enemies on Fire with a bullet has a 25% chance to instantly inflict damage (can apply multiple times).<br>Fire Damage +30%<br>Fire Cooldown -30%" },
+              { name: "Combustion", desc: "Every 3rd enemy killed on Fire will explode into 3 flames that inflict Fire.<br>Fire Damage +50%<br>Fire Cooldown -50%" },
+              { name: "Firestarter", desc: "Damaging enemies has a 100% chance to set them on Fire. Enemies on Fire take 30% more damage from all sources.<br>Fire Damage +70%<br>Fire Cooldown -70%" }
+            ]
+          },
+          { name: "B", upgrades: [
+              { name: "Blaze", desc: "Every 5th shot, shoot a flame that deals 20 damage and inflicts Fire, and slows enemies down by 20%." },
+              { name: "Inferno", desc: "Fire Rate is temporarily increased by 25% for 3 seconds after killing an enemy with Blaze.<br>Blaze Damage +50%<br>Blaze Range +50%" },
+              { name: "Ring of Fire", desc: "Hit 3+ enemies with Blaze damages all nearby enemies and buff their damage taken by 40% (Not to bosses). Enemies killed on Fire float EXP toward you.<br>Blaze Damage/Range +50%" }
+            ]
+          }
+        ]
+      },
+
+      // 4..30 placeholders (simple structures so UI still lists them)
+    ].concat(
+      // create placeholder trees for the remaining names so we have 30 total
+      (function buildPlaceholders() {
+        const names = [
+          "Callisto Current","Charged Rounds","Cloned Sentry","Concealed Fatigue","Doom Rounds","Electricity",
+          "Flashbangs","Gleam","Guided Laser","Guided Missile","Light Meteor","Light Target","Plasma Charge",
+          "Proximity Marker","Psych Trail","Quick Draw","Radiation","Ricochet Rounds","Shield Barrier","Shrapnel",
+          "Singularity","Slowed Projectiles","Spotlight","Stab Snares","Swiftness","Wild Fire","Wind Up Strike"
+        ];
+        return names.map(n => ({
+          name: n,
+          base: { name: n + "Base", desc: "" },
+          branches: [
+            { name: "A", upgrades: [ { name: `${n}A1`, desc: "" }, { name: `${n}A2`, desc: "" }, { name: `${n}A3`, desc: "" } ] },
+            { name: "B", upgrades: [ { name: `${n}B1`, desc: "" }, { name: `${n}B2`, desc: "" }, { name: `${n}B3`, desc: "" } ] }
+          ]
+        }));
+      })()
+    );
+
+    /******************************
+     * 2️⃣ STATE VARIABLES
+     ******************************/
+    let selectedWeapon = 0;
+    let selectedPerks = [];
+    let selectedMutations = [];
+    let selectedUpgrades = {}; // structure: { treeIndex: { base: bool, branches: { A: [bool,bool,bool], B: [..] } } }
+
+    /******************************
+     * 3️⃣ BUILD MAKER HTML
+     ******************************/
+    const buildMaker = `
+      <div id="build-maker" style="background:rgba(0,0,0,0.4); padding:1rem; border-radius:10px; max-width:95%; margin:auto; color:#fff;">
+        <h2 style="text-align:center;">Build Maker</h2>
+
+        <!-- Base Player Stats -->
+        <div id="base-stats" style="margin-bottom:1rem;">
+          <h4>Player Stats</h4>
+          <div>Movement Speed: ${basePlayerStats.movementSpeed}%</div>
+          <div>EXP Pickup Range: ${basePlayerStats.expPickup}</div>
+          <div>Circle Vision: ${basePlayerStats.circleVision}</div>
+          <div>Cone Vision: ${basePlayerStats.coneVision}</div>
+        </div>
+
+        <!-- Weapon Selection -->
+        <div id="bm-weapons" style="display:flex; gap:1rem;">
+          <div>
+            <h4>Weapon</h4>
+            <select id="bm-weapon" style="padding:0.3rem; border-radius:4px;">
+              ${weapons.map((w, i) => `<option value="${i}">${w.name}</option>`).join('')}
+            </select>
+            <div id="bm-stats" style="margin-top:0.5rem;"></div>
+          </div>
+
+          <!-- Perks -->
+          <div style="flex:1;">
+            <h4>Perks</h4>
+            <div id="bm-perks" style="display:grid; grid-template-columns:repeat(3,1fr); gap:0.3rem;"></div>
+          </div>
+        </div>
+
+        <!-- Mutations -->
+        <div id="bm-mutations" style="margin-top:1rem;">
+          <h4>Mutations</h4>
+          <div id="mutation-list" style="display:flex; flex-wrap:wrap; gap:0.2rem;">
+            ${mutations.map((m, i) => `<button class="mutation-btn" data-index="${i}" style="padding:0.3rem; background:rgba(255,255,255,0.1); border:none; border-radius:4px; cursor:pointer; color:#fff;">${m}</button>`).join('')}
+          </div>
+          <div id="selected-mutations" style="margin-top:0.5rem; display:flex; gap:0.3rem; flex-wrap:wrap; min-height:2rem;"></div>
+        </div>
+
+        <!-- Upgrade Trees -->
+        <div id="bm-upgrades" style="margin-top:1rem;">
+          <h4>Upgrade Trees</h4>
+          <div id="upgrade-trees" style="display:flex; flex-wrap:wrap; gap:0.3rem;">
+            ${upgradeTrees.map((t, i) => `
+              <button class="upgrade-tree-btn" data-index="${i}" style="padding:0.3rem; min-width:80px; background:rgba(255,255,255,0.1); border:none; border-radius:4px; cursor:pointer; color:#fff;">
+                ${t.name}
+              </button>`).join('')}
+          </div>
+          <div id="upgrade-expanded" style="margin-top:0.5rem;"></div>
+
+          <!-- Global selected upgrades -->
+          <h5 style="margin-top:1rem;">Selected Upgrades</h5>
+          <div id="upgrade-selected-global" style="display:flex; flex-wrap:wrap; gap:0.3rem; min-height:2rem;"></div>
+
+          <!-- Calculate + Summary + Sections -->
+          <button id="calculate-btn" style="margin-top:1rem; padding:0.5rem 1rem; border:none; border-radius:6px; background:#00c6ff; color:#fff; cursor:pointer;">Calculate</button>
+
+          <details style="margin-top:1rem;">
+            <summary style="cursor:pointer; font-weight:bold;">Selected Options Summary</summary>
+            <div id="selected-summary" style="margin-top:0.5rem;">No options selected yet.</div>
+          </details>
+
+          <div id="section-nav" style="margin-top:1rem; text-align:center;">
+            <button class="section-btn" data-target="#damage-section">Damage</button>
+            <button class="section-btn" data-target="#vision-section">Vision</button>
+            <button class="section-btn" data-target="#exp-section">EXP</button>
+            <button class="section-btn" data-target="#movement-section">Movement</button>
+          </div>
+
+          <div id="final-stats" style="margin-top:1rem; background:rgba(255,255,255,0.05); padding:1rem; border-radius:8px;">
+            <h3 id="damage-section">Damage</h3>
+            <div id="damage-output">--</div>
+            <h4>On Damage Proc Effects</h4>
+            <div id="proc-output">--</div>
+
+            <h3 id="vision-section" style="margin-top:1rem;">Vision</h3>
+            <div id="vision-output">--</div>
+
+            <h3 id="exp-section" style="margin-top:1rem;">EXP</h3>
+            <div id="exp-output">--</div>
+
+            <h3 id="movement-section" style="margin-top:1rem;">Movement</h3>
+            <div id="movement-output">--</div>
+          </div>
+        </div>
+      </div>`;
+
+    $('#mw-content-text').prepend(buildMaker);
+
+    /******************************
+     * 4️⃣ FUNCTIONS
+     ******************************/
+    function updateBaseStats() {
+      const w = weapons[selectedWeapon];
+      $('#bm-stats').html(`
+        <strong>Damage:</strong> ${w.stats.damage}<br>
+        <strong>Fire Rate:</strong> ${w.stats.fireRate}<br>
+        <strong>Range:</strong> ${w.stats.range}
+      `);
+    }
+
+    function updatePerks() {
+      const weapon = weapons[selectedWeapon];
+      $('#bm-perks').html(weapon.perks.map((p, i) =>
+        `<label style="display:flex; align-items:center; gap:0.3rem;">
+          <input type="checkbox" class="bm-perk" value="${i}" ${selectedPerks.includes(i) ? "checked" : ""}>
+          ${p}
+        </label>`).join(''));
+    }
+
+    function updateMutationsDisplay() {
+      $('.mutation-btn').css('background', 'rgba(255,255,255,0.1)');
+      selectedMutations.forEach(i => $(`.mutation-btn[data-index="${i}"]`).css('background', 'linear-gradient(90deg,#00c6ff,#0072ff)'));
+      $('#selected-mutations').html(selectedMutations.map(i =>
+        `<div style="background:rgba(255,255,255,0.2); text-align:center; border-radius:4px; padding:0.2rem;">${mutations[i]}</div>`
+      ).join(''));
+    }
+
+    function expandUpgradeTree(treeIndex) {
+      const tree = upgradeTrees[treeIndex];
+      let html = `<h5>${tree.name}</h5>`;
+      // base
+      html += `<label><input type="checkbox" class="upgrade-checkbox" data-tree="${treeIndex}"> ${tree.base.name}</label><br>`;
+      if (tree.base.desc) html += `<div style="margin-left:1.2rem;margin-bottom:6px;font-size:0.9em;color:#ddd;">${tree.base.desc}</div>`;
+      // branches
+      tree.branches.forEach(branch => {
+        html += `<div style="margin-left:1rem;"><strong>Branch ${branch.name}</strong><br>`;
+        branch.upgrades.forEach((u, i) => {
+          html += `<label><input type="checkbox" class="upgrade-checkbox" data-tree="${treeIndex}" data-branch="${branch.name}" data-upgrade="${i}"> ${u.name}</label><br>`;
+          // show description below each upgrade for clarity
+          html += `<div style="margin-left:1.2rem;margin-bottom:6px;font-size:0.9em;color:#ddd;">${u.desc || ""}</div>`;
+        });
+        html += `</div>`;
+      });
+      $('#upgrade-expanded').html(html);
+
+      // sync checkboxes with current selection state if exists
+      if (selectedUpgrades[treeIndex]) {
+        $(`.upgrade-checkbox[data-tree=${treeIndex}]`).each(function(){
+          const b = $(this).data('branch');
+          const u = $(this).data('upgrade');
+          if (b) $(this).prop('checked', selectedUpgrades[treeIndex].branches[b][u]);
+          else $(this).prop('checked', selectedUpgrades[treeIndex].base);
+        });
+      }
+    }
+
+    function updateGlobalSelectedUpgrades() {
+      const selectedHtml = [];
+      Object.keys(selectedUpgrades).forEach(treeIndexStr => {
+        const treeIndex = parseInt(treeIndexStr, 10);
+        const tree = upgradeTrees[treeIndex];
+        const sel = selectedUpgrades[treeIndex];
+        if (!sel || !sel.base) return;
+
+        // Check if any branch upgrades selected
+        let anyBranchSelected = false;
+        tree.branches.forEach(branch => {
+          branch.upgrades.forEach((u, j) => {
+            if (sel.branches[branch.name][j]) anyBranchSelected = true;
+          });
+        });
+
+        if (!anyBranchSelected) {
+          // Only base selected
+          selectedHtml.push(`${tree.base.name}`);
+        } else {
+          // For each branch, show the last selected tier if present
+          tree.branches.forEach(branch => {
+            let lastSelected = null;
+            branch.upgrades.forEach((u, j) => {
+              if (sel.branches[branch.name][j]) lastSelected = u.name;
+            });
+            if (lastSelected) selectedHtml.push(`${tree.base.name}-${lastSelected}`);
+          });
+        }
+      });
+
+      $('#upgrade-selected-global').html(selectedHtml.map(u =>
+        `<div style="background:rgba(255,255,255,0.2); text-align:center; border-radius:4px; padding:0.2rem; margin:2px;">${u}</div>`
+      ).join(''));
+    }
+
+    function runCalculation() {
+      const w = weapons[selectedWeapon];
+      let finalDamage = w.stats.damage;
+      let bulletSizeMult = 1.0;
+      const onDamageProcs = [];
+
+      // Walk all selected upgrade trees
+      Object.keys(selectedUpgrades).forEach(treeIndexStr => {
+        const treeIndex = parseInt(treeIndexStr, 10);
+        const tree = upgradeTrees[treeIndex];
+        const sel = selectedUpgrades[treeIndex];
+        if (!sel || !sel.base) return; // base must be selected to count
+
+        // BASE EFFECTS — known trees wired now
+        if (tree.name === 'Bulk Rounds') {
+          // +20% bullet damage, +5% bullet size
+          finalDamage *= 1.20;
+          bulletSizeMult *= 1.05;
+        }
+        if (tree.name === 'Bleed') {
+          onDamageProcs.push({ name: 'Bleed', chance: 25, dmg: 10 });
+        }
+        if (tree.name === 'Burn') {
+          onDamageProcs.push({ name: 'Burn', chance: 50, dmg: 10, interval: 3 });
+        }
+
+        // BRANCH EFFECTS — (future) parse branch tiers here when you supply formulas
+        // Example skeleton if we wanted last tier names:
+        // tree.branches.forEach(branch => {
+        //   const arr = sel.branches[branch.name];
+        //   const lastIdx = arr.lastIndexOf(true);
+        //   if (lastIdx >= 0) {
+        //     const up = branch.upgrades[lastIdx];
+        //     // Apply up.name-specific math here when defined
+        //   }
+        // });
+      });
+
+      // Output blocks
+      $('#damage-output').html(
+        `Base Weapon Damage: <b>${w.stats.damage.toFixed(2)}</b><br>` +
+        `Final Bullet Damage: <b>${finalDamage.toFixed(2)}</b><br>` +
+        `Bullet Size Multiplier: <b>${bulletSizeMult.toFixed(2)}</b>`
+      );
+
+      if (onDamageProcs.length) {
+        $('#proc-output').html(onDamageProcs.map(p => {
+          const tail = p.interval ? `, ${p.dmg} dmg every ${p.interval}s` : `, ${p.dmg} dmg`;
+          return `${p.name}: ${p.chance}% chance${tail}`;
+        }).join('<br>'));
+      } else {
+        $('#proc-output').html('--');
+      }
+
+      // Vision / EXP / Movement (no modifiers yet)
+      $('#vision-output').text(`${basePlayerStats.circleVision} Circle / ${basePlayerStats.coneVision} Cone`);
+      $('#exp-output').text(`${basePlayerStats.expPickup}`);
+      $('#movement-output').text(`${basePlayerStats.movementSpeed}%`);
+
+      // Summary (collapsible)
+      const summary = [];
+      Object.keys(selectedUpgrades).forEach(treeIndexStr => {
+        const treeIndex = parseInt(treeIndexStr, 10);
+        const tree = upgradeTrees[treeIndex];
+        const sel = selectedUpgrades[treeIndex];
+        if (!sel || !sel.base) return;
+
+        const lines = [];
+        lines.push(`<b>${tree.base.name}</b> — ${tree.base.desc || ''}`);
+        tree.branches.forEach(branch => {
+          const arr = sel.branches[branch.name];
+          const lastIdx = arr.lastIndexOf(true);
+          if (lastIdx >= 0) {
+            const up = branch.upgrades[lastIdx];
+            lines.push(`<b>${up.name}</b> — ${up.desc || ''}`);
+          }
+        });
+        summary.push(lines.join('<br>'));
+      });
+      $('#selected-summary').html(summary.length ? summary.join('<hr>') : 'No upgrades selected.');
+    }
+
+    /******************************
+     * 5️⃣ EVENT HANDLERS
+     ******************************/
+    $('#bm-weapon').change(function () {
+      selectedWeapon = parseInt($(this).val());
+      updatePerks();
+      updateBaseStats();
+    });
+
+    $(document).on('change', '.bm-perk', function () {
+      const index = parseInt($(this).val(), 10);
+      if ($(this).is(':checked')) {
+        if (selectedPerks.length < 3) selectedPerks.push(index);
+        else { alert("Select up to 3 perks"); $(this).prop('checked', false); return; }
+      } else selectedPerks = selectedPerks.filter(i => i !== index);
+    });
+
+    $(document).on('click', '.mutation-btn', function () {
+      const index = parseInt($(this).data('index'), 10);
+      if (selectedMutations.includes(index)) selectedMutations = selectedMutations.filter(i => i !== index);
+      else {
+        if (selectedMutations.length < 5) selectedMutations.push(index);
+        else { alert("Max 5 mutations"); return; }
+      }
+      updateMutationsDisplay();
+    });
+
+    $(document).on('click', '.upgrade-tree-btn', function () {
+      const treeIndex = parseInt($(this).data('index'), 10);
+      $('.upgrade-tree-btn').css({ background: 'rgba(255,255,255,0.1)' });
+      $(this).css({ background: 'linear-gradient(90deg,#00c6ff,#0072ff)' });
+      expandUpgradeTree(treeIndex);
+    });
+
+    $(document).on('click', '.upgrade-checkbox', function () {
+      const treeIndex = parseInt($(this).data('tree'), 10);
+      const branch = $(this).data('branch');
+      const upgradeIndex = $(this).data('upgrade');
+
+      if (!selectedUpgrades[treeIndex]) selectedUpgrades[treeIndex] = { base: false, branches: { A: [false, false, false], B: [false, false, false] } };
+
+      if (branch) {
+        // branch checkbox clicked
+        const isSelected = selectedUpgrades[treeIndex].branches[branch][upgradeIndex];
+        if (isSelected) {
+          // deselect this and all deeper nodes
+          for (let i = upgradeIndex; i < 3; i++) selectedUpgrades[treeIndex].branches[branch][i] = false;
+        } else {
+          // select this and all parents (0..upgradeIndex)
+          for (let i = 0; i <= upgradeIndex; i++) selectedUpgrades[treeIndex].branches[branch][i] = true;
+          selectedUpgrades[treeIndex].base = true;
+        }
+      } else {
+        // base checkbox clicked
+        const isSelected = selectedUpgrades[treeIndex].base;
+        if (isSelected) {
+          selectedUpgrades[treeIndex].base = false;
+          selectedUpgrades[treeIndex].branches.A = [false, false, false];
+          selectedUpgrades[treeIndex].branches.B = [false, false, false];
+        } else {
+          selectedUpgrades[treeIndex].base = true;
+        }
+      }
+
+      // update checkbox states in the DOM to reflect selectedUpgrades
+      $(`.upgrade-checkbox[data-tree=${treeIndex}]`).each(function () {
+        const b = $(this).data('branch');
+        const u = $(this).data('upgrade');
+        if (b) $(this).prop('checked', selectedUpgrades[treeIndex].branches[b][u]);
+        else $(this).prop('checked', selectedUpgrades[treeIndex].base);
+      });
+
+      updateGlobalSelectedUpgrades();
+    });
+
+    // Calculate button (manual update only)
+    $(document).on('click', '#calculate-btn', function(){
+      runCalculation();
+    });
+
+    // Section quick-nav
+    $(document).on('click', '.section-btn', function () {
+      const target = $($(this).data('target'))[0];
+      if (target) target.scrollIntoView({ behavior: 'smooth' });
+    });
+
+    /******************************
+     * 6️⃣ INIT
+     ******************************/
+    updatePerks();
+    updateBaseStats();
+    updateMutationsDisplay();
+  });
+});
